@@ -4,3 +4,9 @@ compatibility_date = "2026-10-18"
 
 [observability]
 enabled = true
+
+# Worker Previews require an explicit previews block.
+# Keep this empty while worker.mjs does not consume external bindings.
+# Do not copy production D1/KV/Queue/service bindings here: Preview
+# deployments should not share production data or call production services.
+previews = {}
