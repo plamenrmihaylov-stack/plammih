@@ -10,38 +10,7 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/healthz", "/api/*"]
 
-# Preview-only resources; production resources are deliberately not bound here.
-[previews.ai]
-binding = "AI_binding"
-
-[[previews.d1_databases]]
-binding = "binding_db"
-database_id = "c699c880-2809-4c1b-9b92-1e51e6547d16"
-
-[[previews.kv_namespaces]]
-binding = "binding_kv"
-id = "dcbc9358ec734821b5be8fd490f1b7b8"
-
-[[previews.kv_namespaces]]
-binding = "kv_bindimg"
-id = "3660f166f54e477c81e1d370955c09f2"
-
-[[previews.queues.producers]]
-binding = "draft_queue"
-queue = "dunesub-broadcast-pr18-20261210"
-
-[[previews.queues.producers]]
-binding = "queue_consumer"
-queue = "dunesub-broadcast-pr18-20261210"
-
-[[previews.queues.producers]]
-binding = "queue_producer"
-queue = "dunesub-broadcast-pr18-20261210"
-
-[[previews.queues.producers]]
-binding = "queue_same"
-queue = "dunesub-broadcast-pr18-20261210"
-
+# Preview-only queue. No AI, D1, KV, production queue or consumer bindings.
 [[previews.queues.producers]]
 binding = "BROADCAST_QUEUE"
 queue = "dunesub-broadcast-pr18-20261210"
