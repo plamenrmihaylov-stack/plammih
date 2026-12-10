@@ -85,13 +85,9 @@ test("HEAD static requests do not return a body", async () => {
   assert.equal(env.calls.length, 1);
 });
 
-test("the former broadcast API is closed and never reaches static assets", async () => {
+test("broadcast is disabled by default and health remains independent", async () => {
   const env = assetEnvironment();
-  const getResponse = await worker.fetch(
-    new Request("https://portfolio.example/api/broadcast"),
-    env,
-  );
-  const postResponse = await worker.fetch(
+  const response = await worker.fetch(
     new Request("https://portfolio.example/api/broadcast", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -100,9 +96,48 @@ test("the former broadcast API is closed and never reaches static assets", async
     env,
   );
 
-  assert.equal(getResponse.status, 404);
-  assert.equal(postResponse.status, 404);
+  assert.equal(response.status, 503);
   assert.equal(env.calls.length, 0);
+
+  const health = await worker.fetch(
+    new Request("https://portfolio.example/healthz"),
+    env,
+  );
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), "ok\\n");
+});
+
+test("broadcast requires bearer authentication when enabled", async () => {
+  const sent = [];
+  const env = {
+    BROADCAST_ENABLED: "true",
+    BROADCAST_TOKEN: "test-token-with-at-least-thirty-two-characters",
+    BROADCAST_QUEUE: { async send(message) { sent.push(message); } },
+  };
+  const denied = await worker.fetch(
+    new Request("https://portfolio.example/api/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "release", message: "denied" }),
+    }),
+    env,
+  );
+  assert.equal(denied.status, 401);
+
+  const accepted = await worker.fetch(
+    new Request("https://portfolio.example/api/broadcast", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: "Bearer test-token-with-at-least-thirty-two-characters",
+      },
+      body: JSON.stringify({ type: "release", message: "approved" }),
+    }),
+    env,
+  );
+  assert.equal(accepted.status, 202);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].message, "approved");
 });
 
 test("non-read methods are rejected", async () => {
