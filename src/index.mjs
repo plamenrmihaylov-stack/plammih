@@ -1,5 +1,5 @@
 import { handleBroadcastRequest, handleBroadcastQueue } from "./broadcast-service.mjs";
-const headers = {"X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Cache-Control":"no-store"};
+const headers = {"X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests","Cross-Origin-Opener-Policy":"same-origin","X-Permitted-Cross-Domain-Policies":"none","Cache-Control":"no-store"};
 function response(body,status=200,type="text/plain; charset=utf-8",extra={}){return new Response(body,{status,headers:{...headers,"Content-Type":type,...extra}})}
 export default {
  async fetch(request,env){
