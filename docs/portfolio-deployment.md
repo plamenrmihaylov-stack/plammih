@@ -1,33 +1,42 @@
-# DuneSub portfolio — review and deployment instructions
+# DuneSub portfolio — review and validation
 
 ## Review branch
-`feat/dunesub-portfolio-redis-broadcast` → `main`.
+
+\`feat/dunesub-portfolio-redis-broadcast\` → \`main\`.
+
+This branch is a review artefact. Keep it as a draft until the content, tests, and CI evidence have been reviewed.
 
 ## Local validation
-```bash
+
+Run the following commands from the repository root:
+
+\`\`\`bash
 npm install --no-audit --no-fund
 npm test
 npm run build
-```
-`npm run build` is Wrangler dry-run; it does not publish.
+\`\`\`
 
-## Preview
-The Worker serves `public/` through `ASSETS`. Broadcast enqueue uses the isolated PR queue `dunesub-broadcast-pr18-20261210` in the EU jurisdiction. Configure a disposable `BROADCAST_AUTH_TOKEN` as a Preview secret.
+The test suite imports the configured Worker entry point at \`src/index.mjs\`. The build command runs Wrangler with \`--dry-run\`; it does not publish a Worker.
 
-**Cloudflare Worker Previews can produce Queue messages but cannot consume them.** Queue-to-sink delivery must be exercised in a separately deployed non-production consumer Worker with its own test sink. Do not configure a consumer in Preview.
+## Portfolio Worker scope
 
-The consumer requires `BROADCAST_SINK_TOKEN` (minimum 32 characters) and a `BROADCAST_SINK` service binding. It sends an `Idempotency-Key`, uses a five-second timeout, acknowledges only successful 2xx delivery, and retries on missing credentials, malformed events, timeouts or non-2xx sink responses. The sink must enforce idempotency using event ID.
+The Worker serves the static portfolio from \`public/\` through the \`ASSETS\` binding.
 
-## Production prerequisites (not performed)
-1. Confirm whether the public homepage should be served by this Worker or remain on the canonical Cloudflare proxy → GKE path.
-2. Provision a dedicated production Queue and consumer; do not reuse preview/staging queues.
-3. Deploy and review the authenticated production sink; configure service binding and `BROADCAST_SINK_TOKEN`.
-4. Configure `BROADCAST_AUTH_TOKEN` as a Worker secret. Never store tokens in Git.
-5. Verify Cloudflare account/zone scope and GitHub Actions environment permissions independently.
-6. Run a reviewed Wrangler dry-run, then an explicitly approved deployment through a protected workflow.
-7. Verify homepage, health, enqueue, delivery, duplicate handling, retry/dead-letter behavior and rollback.
+- \`GET /\` serves the portfolio homepage.
+- \`GET /healthz\` returns a minimal health response.
+- \`HEAD\` is supported for read-only resources.
+- Other HTTP methods are rejected.
+- The former \`/api/broadcast\` endpoint is closed with HTTP 404.
+- No Queue producer or consumer, broadcast credential, service binding, or write API is configured.
+
+## Production isolation
+
+This PR does not change the canonical production request path, Cloudflare routes or DNS, production Worker settings, production secrets, Google Cloud Build triggers, GKE resources, Kubernetes manifests, or production application source.
+
+The existing Cloudflare proxy → GKE path remains outside this portfolio review. The portfolio validation workflow has read-only repository permissions and runs tests plus a Wrangler dry-run only. It has no publishing or deployment step.
 
 ## Integrity evidence
-Generate a separate SHA-256 attestation from the exact built Worker artifact after the final CI build. The existing checksum manifest covers the Node/GKE release set and must not be silently repurposed.
 
-No production Worker upload, DNS change, GKE mutation, production secret update or deployment is triggered by the validation workflow.
+The existing \`manifest_checksums.txt\` remains the baseline for the Node/GKE release files. The checksum verifier must pass without rewriting production-file digests as part of this portfolio work. Portfolio-only files are reviewed through their PR diff and CI tests; they are not silently added to the production release manifest.
+
+**Decision:** review-only. No preview publication, production Worker upload, DNS change, GKE mutation, production secret update, Cloud Build release, or deployment is authorized by this document.
