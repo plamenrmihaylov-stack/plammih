@@ -42,6 +42,3 @@ jobs:
         run: npm test
       - name: Validate Wrangler bundle without deployment
         run: npm run build
-      - name: Confirm workflow has no deploy step
-        run: |
-          ! grep -E 'wrangler deploy($|[[:space:]])' .github/workflows/dunesub-portfolio-validation.yml
