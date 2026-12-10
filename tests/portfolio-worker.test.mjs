@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.mjs";
+import { constantTimeEqual, handleBroadcastQueue } from "../src/broadcast-service.mjs";
+
+const TEST_TOKEN = "0123456789abcdef".repeat(4);
 
 function assetEnvironment(body = "<!doctype html><h1>DuneSub</h1>", status = 200) {
   const calls = [];
@@ -111,7 +114,7 @@ test("broadcast requires bearer authentication when enabled", async () => {
   const sent = [];
   const env = {
     BROADCAST_ENABLED: "true",
-    BROADCAST_TOKEN: "test-token-with-at-least-thirty-two-characters",
+    BROADCAST_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     BROADCAST_QUEUE: { async send(message) { sent.push(message); } },
   };
   const denied = await worker.fetch(
@@ -129,7 +132,7 @@ test("broadcast requires bearer authentication when enabled", async () => {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        Authorization: "Bearer test-token-with-at-least-thirty-two-characters",
+        Authorization: "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       },
       body: JSON.stringify({ type: "release", message: "approved" }),
     }),
@@ -160,4 +163,49 @@ test("missing static asset binding fails closed", async () => {
 
   assert.equal(response.status, 503);
   assert.equal(await response.text(), "Static asset binding is not configured.\n");
+});
+
+test("broadcast token comparison uses fixed-length values and rejects mismatches", () => {
+  assert.equal(constantTimeEqual(TEST_TOKEN, TEST_TOKEN), true);
+  assert.equal(constantTimeEqual(TEST_TOKEN, TEST_TOKEN.slice(0, -1) + "0"), false);
+  assert.equal(constantTimeEqual(TEST_TOKEN, "short"), false);
+});
+
+test("queue consumer refuses incomplete configuration without acknowledging", async () => {
+  let acked = false;
+  const batch = { messages: [{ body: { type: "test" }, ack() { acked = true; }, retry() {} }] };
+  await assert.rejects(() => handleBroadcastQueue(batch, {}));
+  assert.equal(acked, false);
+});
+
+test("queue consumer delivers to HTTPS sink and acknowledges successful delivery", async () => {
+  let acked = false;
+  let received;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    received = { url: String(url), init };
+    return new Response("ok", { status: 200 });
+  };
+  try {
+    const batch = { messages: [{ body: { type: "test" }, ack() { acked = true; }, retry() { assert.fail("unexpected retry"); } }] };
+    await handleBroadcastQueue(batch, {
+      BROADCAST_CONSUMER_ENABLED: "true",
+      BROADCAST_SINK_URL: "https://sink.example/events",
+      BROADCAST_SINK_TOKEN: TEST_TOKEN,
+    });
+    assert.equal(acked, true);
+    assert.equal(received.url, "https://sink.example/events");
+    assert.equal(received.init.headers.Authorization, `Bearer ${TEST_TOKEN}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("queue consumer rejects non-HTTPS sink URLs", async () => {
+  const batch = { messages: [{ body: { type: "test" }, ack() {}, retry() {} }] };
+  await assert.rejects(() => handleBroadcastQueue(batch, {
+    BROADCAST_CONSUMER_ENABLED: "true",
+    BROADCAST_SINK_URL: "http://sink.example/events",
+    BROADCAST_SINK_TOKEN: TEST_TOKEN,
+  }));
 });
