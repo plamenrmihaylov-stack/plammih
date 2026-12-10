@@ -10,6 +10,7 @@ const routes = new Map([
   ['/', { file: 'index.html', type: 'text/html; charset=utf-8' }],
   ['/robots.txt', { file: 'robots.txt', type: 'text/plain; charset=utf-8' }],
   ['/sitemap.xml', { file: 'sitemap.xml', type: 'application/xml; charset=utf-8' }],
+  ['/styles.css', { file: 'styles.css', type: 'text/css; charset=utf-8' }],
 ]);
 
 const securityHeaders = {

@@ -1,0 +1,43 @@
+name: DuneSub portfolio and Worker validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "wrangler.toml"
+      - "tests/**"
+      - "docs/**"
+      - ".github/workflows/dunesub-portfolio-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "wrangler.toml"
+      - "tests/**"
+      - "docs/**"
+      - ".github/workflows/dunesub-portfolio-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dunesub-portfolio-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run static portfolio Worker tests
+        run: npm test
+      - name: Validate Wrangler bundle without deployment
+        run: npm run build
