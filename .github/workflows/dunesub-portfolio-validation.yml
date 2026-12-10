@@ -19,13 +19,12 @@ on:
       - "tests/**"
       - "docs/**"
       - ".github/workflows/dunesub-portfolio-validation.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: dunesub-portfolio-${{ github.event.pull_request.number || github.ref }}
+  group: dunesub-portfolio-\${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,9 +35,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run Worker and broadcast integration tests
+      - name: Run static portfolio Worker tests
         run: npm test
       - name: Validate Wrangler bundle without deployment
         run: npm run build
