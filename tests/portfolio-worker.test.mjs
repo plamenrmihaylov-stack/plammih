@@ -2,57 +2,127 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.mjs";
 
-const token = "t".repeat(40);
-const env = { BROADCAST_AUTH_TOKEN: token, BROADCAST_QUEUE: { sent: [], async send(value) { this.sent.push(value); } } };
+function assetEnvironment(body = "<!doctype html><h1>DuneSub</h1>", status = 200) {
+  const calls = [];
+  return {
+    calls,
+    ASSETS: {
+      async fetch(request) {
+        calls.push(request);
+        return new Response(body, {
+          status,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      },
+    },
+  };
+}
 
-test("health endpoint returns no-store 200 response", async () => {
-  const response = await worker.fetch(new Request("https://example.test/healthz"), {});
+test("GET /healthz returns a non-cacheable health response", async () => {
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/healthz"),
+    {},
+  );
+
   assert.equal(response.status, 200);
   assert.equal(await response.text(), "ok\n");
+  assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("HEAD /healthz returns headers without a response body", async () => {
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/healthz", { method: "HEAD" }),
+    {},
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "");
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
-test("homepage is served from static assets with defensive headers", async () => {
-  const assets = { async fetch() { return new Response("<h1>DuneSub</h1>", { headers: { "content-type": "text/html" } }); } };
-  const response = await worker.fetch(new Request("https://example.test/"), { ASSETS: assets });
+test("GET / serves the configured static asset binding with security headers", async () => {
+  const env = assetEnvironment();
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/"),
+    env,
+  );
+
   assert.equal(response.status, 200);
   assert.match(await response.text(), /DuneSub/);
+  assert.equal(env.calls.length, 1);
   assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("content-security-policy")?.includes("default-src 'self'"), true);
+  assert.equal(
+    response.headers.get("cache-control"),
+    "public, max-age=300, stale-while-revalidate=60",
+  );
 });
 
-test("broadcast rejects missing authorization", async () => {
-  const response = await worker.fetch(new Request("https://example.test/api/broadcast", { method: "POST", body: JSON.stringify({ type: "release", message: "ready" }) }), env);
-  assert.equal(response.status, 401);
+test("static asset status and content type are preserved", async () => {
+  const env = assetEnvironment("missing", 404);
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/missing-page"),
+    env,
+  );
+
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "missing");
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
 });
 
-test("broadcast validates event and enqueues accepted message", async () => {
-  const request = new Request("https://example.test/api/broadcast", {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ type: "release", message: "Review branch ready" }),
-  });
-  const response = await worker.fetch(request, env);
-  const body = await response.json();
-  assert.equal(response.status, 202);
-  assert.equal(body.accepted, true);
-  assert.equal(env.BROADCAST_QUEUE.sent.length, 1);
-  assert.equal(env.BROADCAST_QUEUE.sent[0].type, "release");
+test("HEAD static requests do not return a body", async () => {
+  const env = assetEnvironment("<h1>DuneSub</h1>");
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/", { method: "HEAD" }),
+    env,
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "");
+  assert.equal(env.calls.length, 1);
 });
 
-test("broadcast rejects unsupported event types", async () => {
-  const response = await worker.fetch(new Request("https://example.test/api/broadcast", {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ type: "arbitrary", message: "no" }),
-  }), env);
-  assert.equal(response.status, 400);
+test("the former broadcast API is closed and never reaches static assets", async () => {
+  const env = assetEnvironment();
+  const getResponse = await worker.fetch(
+    new Request("https://portfolio.example/api/broadcast"),
+    env,
+  );
+  const postResponse = await worker.fetch(
+    new Request("https://portfolio.example/api/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "release", message: "must not enqueue" }),
+    }),
+    env,
+  );
+
+  assert.equal(getResponse.status, 404);
+  assert.equal(postResponse.status, 404);
+  assert.equal(env.calls.length, 0);
 });
 
-test("broadcast fails closed if queue is not bound", async () => {
-  const response = await worker.fetch(new Request("https://example.test/api/broadcast", {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-    body: JSON.stringify({ type: "status", message: "check" }),
-  }), { BROADCAST_AUTH_TOKEN: token });
+test("non-read methods are rejected", async () => {
+  const env = assetEnvironment();
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/", { method: "POST" }),
+    env,
+  );
+
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, HEAD");
+  assert.equal(env.calls.length, 0);
+});
+
+test("missing static asset binding fails closed", async () => {
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/"),
+    {},
+  );
+
   assert.equal(response.status, 503);
+  assert.equal(await response.text(), "Static asset binding is not configured.\n");
 });
