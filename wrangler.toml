@@ -1,11 +1,16 @@
 name = "plammih"
-main = "worker.mjs"
-compatibility_date = "2026-10-18"
+main = "src/index.mjs"
+compatibility_date = "2026-12-10"
 
 [observability]
 enabled = true
 
-# Preview resources are separate EU resources; do not connect previews to production data.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/healthz", "/api/*"]
+
+# Preview-only resources; production resources are deliberately not bound here.
 [previews.ai]
 binding = "AI_binding"
 
@@ -35,4 +40,8 @@ queue = "plammih-preview-20261209"
 
 [[previews.queues.producers]]
 binding = "queue_same"
+queue = "plammih-preview-20261209"
+
+[[previews.queues.producers]]
+binding = "BROADCAST_QUEUE"
 queue = "plammih-preview-20261209"
