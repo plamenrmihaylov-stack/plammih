@@ -107,7 +107,7 @@ test("broadcast is disabled by default and health remains independent", async ()
     env,
   );
   assert.equal(health.status, 200);
-  assert.equal(await health.text(), "ok\\n");
+  assert.equal(await health.text(), "ok\n");
 });
 
 test("broadcast requires bearer authentication when enabled", async () => {
