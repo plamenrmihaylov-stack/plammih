@@ -42,7 +42,7 @@ test("broadcast validates event and enqueues accepted message", async () => {
 test("broadcast rejects unsupported event types", async () => {
   const response = await worker.fetch(new Request("https://example.test/api/broadcast", {
     method: "POST",
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ type: "arbitrary", message: "no" }),
   }), env);
   assert.equal(response.status, 400);
