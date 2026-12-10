@@ -16,8 +16,5 @@ run_worker_first = ["/healthz", "/api/*"]
 binding = "BROADCAST_QUEUE"
 queue = "dunesub-broadcast-pr18-20261210"
 
-[[queues.consumers]]
-queue = "dunesub-broadcast-pr18-20261210"
-max_batch_size = 5
-max_batch_timeout = 5
-max_retries = 3
+# The queue consumer is intentionally not bound until its HTTPS sink and
+# sink credential have been provisioned and reviewed.
