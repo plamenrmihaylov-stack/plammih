@@ -9,3 +9,15 @@ enabled = true
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/healthz", "/api/*"]
+
+# PR #18 broadcast resources. Consumer processing remains fail-closed until
+# BROADCAST_CONSUMER_ENABLED and the HTTPS sink credential are configured.
+[[queues.producers]]
+binding = "BROADCAST_QUEUE"
+queue = "dunesub-broadcast-pr18-20261210"
+
+[[queues.consumers]]
+queue = "dunesub-broadcast-pr18-20261210"
+max_batch_size = 5
+max_batch_timeout = 5
+max_retries = 3
