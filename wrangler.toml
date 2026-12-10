@@ -28,20 +28,20 @@ id = "3660f166f54e477c81e1d370955c09f2"
 
 [[previews.queues.producers]]
 binding = "draft_queue"
-queue = "plammih-preview-20261209"
+queue = "dunesub-broadcast-pr18-20261210"
 
 [[previews.queues.producers]]
 binding = "queue_consumer"
-queue = "plammih-preview-20261209"
+queue = "dunesub-broadcast-pr18-20261210"
 
 [[previews.queues.producers]]
 binding = "queue_producer"
-queue = "plammih-preview-20261209"
+queue = "dunesub-broadcast-pr18-20261210"
 
 [[previews.queues.producers]]
 binding = "queue_same"
-queue = "plammih-preview-20261209"
+queue = "dunesub-broadcast-pr18-20261210"
 
 [[previews.queues.producers]]
 binding = "BROADCAST_QUEUE"
-queue = "plammih-preview-20261209"
+queue = "dunesub-broadcast-pr18-20261210"
