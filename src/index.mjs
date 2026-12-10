@@ -1,3 +1,5 @@
+import { handleBroadcast, handleBroadcastQueue } from "./broadcast-service.mjs";
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -24,6 +26,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/broadcast") {
+      return handleBroadcast(request, env);
+    }
+
     if (url.pathname === "/healthz") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return textResponse("Method Not Allowed\n", 405, { Allow: "GET, HEAD" });
@@ -32,8 +38,7 @@ export default {
       return textResponse(request.method === "HEAD" ? null : "ok\n", 200);
     }
 
-    // The portfolio is static-only. Keep API paths closed rather than forwarding
-    // them to assets or retaining any write-capable endpoint.
+    // Unknown API paths remain closed; only the authenticated broadcast route is enabled.
     if (url.pathname.startsWith("/api/")) {
       return textResponse("Not Found\n", 404);
     }
@@ -64,5 +69,9 @@ export default {
       statusText: assetResponse.statusText,
       headers,
     });
+  },
+
+  async queue(batch, env) {
+    await handleBroadcastQueue(batch, env);
   },
 };
