@@ -1,20 +1,68 @@
-import { handleBroadcastRequest, handleBroadcastQueue } from "./broadcast-service.mjs";
-const headers = {"X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests","Cross-Origin-Opener-Policy":"same-origin","X-Permitted-Cross-Domain-Policies":"none","Cache-Control":"no-store"};
-function response(body,status=200,type="text/plain; charset=utf-8",extra={}){return new Response(body,{status,headers:{...headers,"Content-Type":type,...extra}})}
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "X-Permitted-Cross-Domain-Policies": "none",
+};
+
+function textResponse(body, status, extraHeaders = {}) {
+  return new Response(body, {
+    status,
+    headers: {
+      ...SECURITY_HEADERS,
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
 export default {
- async fetch(request,env){
-  const url=new URL(request.url);
-  if(url.pathname==="/healthz"){
-   if(request.method!=="GET"&&request.method!=="HEAD") return response("Method Not Allowed\n",405,undefined,{Allow:"GET, HEAD"});
-   return response("ok\n");
-  }
-  if(url.pathname==="/api/broadcast") return handleBroadcastRequest(request,env);
-  if(request.method!=="GET"&&request.method!=="HEAD") return response("Method Not Allowed\n",405,undefined,{Allow:"GET, HEAD"});
-  if(!env.ASSETS) return response("Static asset binding is not configured.\n",503);
-  const asset=await env.ASSETS.fetch(request); const h=new Headers(asset.headers);
-  for(const [k,v] of Object.entries(headers)) h.set(k,v);
-  if(url.pathname==="/") h.set("Cache-Control","public, max-age=300, stale-while-revalidate=60");
-  return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers:h});
- },
- async queue(batch,env){return handleBroadcastQueue(batch,env)}
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/healthz") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return textResponse("Method Not Allowed\n", 405, { Allow: "GET, HEAD" });
+      }
+
+      return textResponse(request.method === "HEAD" ? null : "ok\n", 200);
+    }
+
+    // The portfolio is static-only. Keep API paths closed rather than forwarding
+    // them to assets or retaining any write-capable endpoint.
+    if (url.pathname.startsWith("/api/")) {
+      return textResponse("Not Found\n", 404);
+    }
+
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return textResponse("Method Not Allowed\n", 405, { Allow: "GET, HEAD" });
+    }
+
+    if (!env?.ASSETS || typeof env.ASSETS.fetch !== "function") {
+      return textResponse("Static asset binding is not configured.\n", 503);
+    }
+
+    const assetResponse = await env.ASSETS.fetch(request);
+    const headers = new Headers(assetResponse.headers);
+
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      headers.set(name, value);
+    }
+
+    if (url.pathname === "/") {
+      headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
+    } else if (!headers.has("Cache-Control")) {
+      headers.set("Cache-Control", "public, max-age=3600");
+    }
+
+    return new Response(request.method === "HEAD" ? null : assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    });
+  },
 };
