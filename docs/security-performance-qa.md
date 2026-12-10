@@ -1,30 +1,36 @@
 # DuneSub security and performance QA report
 
 ## Review scope
-Branch: `feat/dunesub-portfolio-redis-broadcast`; production deployment excluded.
+
+Branch: \`feat/dunesub-portfolio-redis-broadcast\`. Production deployment and production application changes are explicitly excluded.
 
 ## Controls implemented
-- Static portfolio served from Worker Assets, with a separate health endpoint and defensive response headers.
-- Broadcast requires a bearer token, JSON content type, allow-listed event type, bounded streaming request body (16 KiB) and bounded message length.
-- Queue enqueue failure fails closed with HTTP 503.
-- Queue consumer requires a separate sink credential, sends an idempotency key, uses a five-second timeout, acknowledges only successful delivery and retries invalid, rejected or unavailable deliveries.
-- Tests cover request authorization, payload validation, enqueue failure, sink authentication, idempotency, acknowledgement and retry behavior.
-- CI runs Node tests and Wrangler dry-run only; no production deploy step.
+
+- Static portfolio content is served through the Worker Assets binding.
+- The active Worker entry point is \`src/index.mjs\`, matching the Wrangler configuration.
+- The Worker exposes a minimal health endpoint and supports only GET and HEAD for read-only resources.
+- The former broadcast API is closed; no Queue producer, Queue consumer, broadcast token, sink token, or service binding is configured.
+- Responses apply defensive headers, including Content Security Policy, frame restrictions, content-type sniffing protection, and referrer policy.
+- Tests exercise the actual configured Worker entry point, including health, HEAD, static asset handling, closed API paths, method rejection, and missing asset binding.
+- CI runs Node tests and a Wrangler dry-run only. It has no Worker publish or GCP deployment step.
 - Redis content is a methodology portfolio, not a claim of a live Redis deployment or measured benchmark.
 
 ## Validation requirements
-- Automated Node tests and Wrangler dry-run must pass on the latest PR head.
-- Cloudflare Preview validates homepage and enqueue behavior against a dedicated PR-only EU queue.
-- Cloudflare Worker Preview cannot consume Queue messages. Live delivery validation requires a separately deployed non-production queue consumer and sink.
-- Accessibility, Lighthouse, real device/browser matrix and production load testing remain separate evidence items.
+
+- Automated Node tests must pass on the latest PR head.
+- Wrangler dry-run must validate the configured static Worker bundle without publishing it.
+- Review the portfolio in desktop and mobile layouts, including keyboard navigation and reduced-motion behavior.
+- Confirm that no credentials, internal service endpoints, private infrastructure identifiers, or unapproved personal contact details are exposed.
+- Keep production deployment, production load testing, and live Cloudflare/GKE validation out of this PR.
 
 ## Release blockers
-- Configure preview-only broadcast auth secret; configure consumer sink secret through Cloudflare secret bindings.
-- Verify the PR-only queue consumer and sink delivery before claiming end-to-end broadcast readiness.
-- Production queue, consumer, sink binding and production secret values are not provisioned.
-- No Redis instance, Redis benchmark, production load test or end-to-end encryption proof is included.
-- Confirm whether the Worker or the existing Cloudflare proxy → GKE path owns the canonical homepage before changing routes.
-- Review dependency audit output and findings separately.
+
+- The PR must remain a draft until the latest CI checks pass and a human review confirms the content and security boundary.
+- Any future preview or publication requires a separate explicit decision and isolated non-production configuration.
+- No Redis instance, Redis benchmark, production load test, or end-to-end encryption proof is included.
+- Confirm the canonical homepage routing topology separately before considering any production routing change.
+- Review dependency audit output and findings separately; a successful build is not a vulnerability assessment.
 
 ## Decision
-**Review-only. Not approved for production deployment.** Require passing latest CI, browser/accessibility checks, non-production queue-to-sink delivery evidence, approved production dependencies, confirmed routing topology and fresh release gates.
+
+**Review-only. Not approved for production deployment.** Require passing latest CI, human review, dependency assessment, accessibility checks, and explicit release authorization before any separate deployment project is considered.
