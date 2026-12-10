@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
 const MAX_BODY_BYTES = 64 * 1024;
+const TOKEN_HEX_LENGTH = 64;
 
 function response(body, status, extraHeaders = {}) {
   return new Response(body, {
@@ -18,10 +19,11 @@ function response(body, status, extraHeaders = {}) {
 export function constantTimeEqual(left, right) {
   const a = encoder.encode(String(left));
   const b = encoder.encode(String(right));
-  let difference = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
+  // Tokens are 32 random bytes represented as exactly 64 hexadecimal chars.
+  // Always execute the same 64 comparison iterations for every input.
+  let difference = (a.length ^ TOKEN_HEX_LENGTH) | (b.length ^ TOKEN_HEX_LENGTH);
 
-  for (let i = 0; i < length; i += 1) {
+  for (let i = 0; i < TOKEN_HEX_LENGTH; i += 1) {
     difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
   }
 
@@ -34,7 +36,7 @@ export async function handleBroadcast(request, env) {
   }
 
   const expectedToken = env?.BROADCAST_TOKEN;
-  if (typeof expectedToken !== "string" || expectedToken.length < 32) {
+  if (typeof expectedToken !== "string" || !/^[a-f0-9]{64}$/i.test(expectedToken)) {
     return response(JSON.stringify({ error: "broadcast_not_configured" }), 503);
   }
 
