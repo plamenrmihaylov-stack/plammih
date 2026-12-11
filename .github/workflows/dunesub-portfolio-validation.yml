@@ -9,6 +9,7 @@ on:
       - "wrangler.toml"
       - "tests/**"
       - "docs/**"
+      - "portfolio_manifest.sha256"
       - ".github/workflows/dunesub-portfolio-validation.yml"
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - "wrangler.toml"
       - "tests/**"
       - "docs/**"
+      - "portfolio_manifest.sha256"
       - ".github/workflows/dunesub-portfolio-validation.yml"
 
 permissions:
@@ -35,9 +37,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Verify portfolio SHA-256 manifest
+        run: sha256sum --check portfolio_manifest.sha256
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run static portfolio Worker tests
+      - name: Run application and portfolio tests
         run: npm test
       - name: Validate Wrangler bundle without deployment
         run: npm run build
