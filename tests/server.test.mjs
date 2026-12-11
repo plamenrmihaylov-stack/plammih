@@ -80,8 +80,11 @@ test("homepage serves the professional identity and structured data", async () =
   assert.ok(jsonLd, "JSON-LD script must exist");
   const graph = JSON.parse(jsonLd);
   assert.equal(graph["@context"], "https://schema.org");
-  assert.ok(graph["@graph"].some(item => item["@type"] === "Person" && item["@id"] === "https://dunesub.de/#plamen-r-mihaylov"));
-  assert.ok(graph["@graph"].some(item => item["@type"] === "Organization" && item["@id"] === "https://dunesub.de/#organization"));
+  const entities = Array.isArray(graph["@graph"]) ? graph["@graph"] : [graph];
+  const person = entities.find(item => item["@type"] === "Person");
+  assert.ok(person, "JSON-LD must describe the portfolio owner as a Person");
+  assert.equal(person["@id"], "https://dunesub.de/#plamen-r-mihaylov");
+  assert.ok(Array.isArray(person.sameAs) && person.sameAs.includes("https://github.com/plamenrmihaylov-stack"), "Person JSON-LD must link the canonical GitHub profile");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 
