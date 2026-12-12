@@ -1,4 +1,4 @@
-name = "plammih-portfolio"
+name = "plammih"
 main = "src/index.mjs"
 compatibility_date = "2026-12-10"
 
@@ -17,4 +17,4 @@ binding = "BROADCAST_QUEUE"
 queue = "dunesub-broadcast-pr18-20261210"
 
 # The queue consumer is intentionally not bound until its HTTPS sink and
-# sink credential have been provisioned and reviewed.
+# sink credential have been provisioned and reviewed.\n\n# Isolated queue binding for Cloudflare PR previews; never points at production.\n[[previews.queues.producers]]\nbinding = "BROADCAST_QUEUE"\nqueue = "plammih-preview-20261209"\n
