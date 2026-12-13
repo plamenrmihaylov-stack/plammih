@@ -1,25 +1,37 @@
-# Build and publish a uniquely tagged plammih image. This pipeline does not deploy to GKE.
+# Build and publish an immutable plammih image. This pipeline does not deploy to GKE.
+# Cloud Build must provide COMMIT_SHA; builds without a full commit SHA fail closed.
 substitutions:
   _AR_LOCATION: europe-west1
   _AR_REPOSITORY: dunesub-artifact-repo
 
 steps:
+  - id: Validate immutable source revision
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        if [[ ! "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "Refusing image build: COMMIT_SHA must be a full 40-character Git SHA." >&2
+          exit 1
+        fi
+
   - id: Build container
     name: gcr.io/cloud-builders/docker
     args:
       - build
       - -t
-      - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$SHORT_SHA
+      - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$COMMIT_SHA
       - .
 
   - id: Push container
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$SHORT_SHA
+      - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$COMMIT_SHA
 
 images:
-  - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$SHORT_SHA
+  - ${_AR_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/plammih:$COMMIT_SHA
 
 options:
   logging: CLOUD_LOGGING_ONLY
