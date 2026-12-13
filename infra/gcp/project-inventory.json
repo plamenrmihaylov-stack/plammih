@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "organization": {
+    "name": "DuneSub",
+    "organizationId": null,
+    "status": "organization_id_required_before_org_policy_enforcement"
+  },
+  "projects": [
+    {
+      "projectId": "driven-crawler-502217f6",
+      "role": "shared-build-and-organizational-replica",
+      "status": "documented_not_live_verified",
+      "region": "europe-west1",
+      "gke": {
+        "cluster": "plammih-gke",
+        "location": "europe-west1"
+      },
+      "artifactRegistry": {
+        "location": "europe-west1",
+        "repository": "dunesub-artifact-repo",
+        "image": "plammih"
+      },
+      "deploymentAllowed": false,
+      "notes": "Existing repository configuration identifies this project as the image/build project and organizational replica. Verify its live project number, organization ancestry, APIs, IAM and cluster before enabling deployment."
+    },
+    {
+      "projectId": "dune-sub-core-prod",
+      "role": "primary-production",
+      "status": "documented_not_live_verified",
+      "region": "europe-west3",
+      "gke": {
+        "cluster": "dune-sub-vpc-cluster",
+        "location": "europe-west3"
+      },
+      "deploymentAllowed": false,
+      "notes": "Primary production target. Production release remains disabled until organization membership, IAM, artifact pull permissions, cluster identity and rollback evidence are verified."
+    }
+  ],
+  "unverifiedCandidates": [
+    {
+      "projectId": "driven-crawler-502217-f6",
+      "status": "unverified_candidate",
+      "deploymentAllowed": false,
+      "mayBeAliasOf": null,
+      "notes": "Do not normalize to, merge with, or substitute for driven-crawler-502217f6. Verify existence and organization ancestry using Cloud Resource Manager before adding as an approved project."
+    }
+  ],
+  "governance": {
+    "singleSourceOfTruth": "infra/gcp/project-inventory.json",
+    "projectIdMatching": "exact",
+    "implicitProjectFallback": false,
+    "automaticProjectCreation": false,
+    "productionDeploymentRequiresApproval": true,
+    "requireImmutableImageDigest": true,
+    "requireProjectNumberAndOrganizationAncestryVerification": true
+  }
+}
