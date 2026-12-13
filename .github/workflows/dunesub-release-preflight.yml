@@ -1,0 +1,29 @@
+name: DuneSub fail-closed release preflight
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dunesub-release-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout review ref
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate shell syntax
+        run: bash -n scripts/dunesub-release-preflight.sh
+      - name: Run read-only release preflight
+        run: bash scripts/dunesub-release-preflight.sh
