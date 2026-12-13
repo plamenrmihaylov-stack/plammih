@@ -8,6 +8,8 @@ on:
       - "public/**"
       - "tests/**"
       - "Dockerfile"
+      - "infra/gcp/**"
+      - "scripts/assert-gcp-release-eligibility.mjs"
       - ".github/workflows/gcp-cloudbuild-release.yml"
   push:
     branches: [main]
@@ -16,11 +18,13 @@ on:
       - "public/**"
       - "tests/**"
       - "Dockerfile"
+      - "infra/gcp/**"
+      - "scripts/assert-gcp-release-eligibility.mjs"
       - ".github/workflows/gcp-cloudbuild-release.yml"
   workflow_dispatch:
     inputs:
       release_production:
-        description: "Deploy the validated image to production (requires the protected production environment)"
+        description: "Deploy the validated image to production (main only; protected production environment required)"
         required: true
         type: boolean
         default: false
@@ -45,6 +49,9 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Validate exact GCP project inventory
+        run: node scripts/validate-gcp-inventory.mjs
+
       - name: Run application tests
         run: |
           if [ -f package-lock.json ]; then
@@ -58,8 +65,8 @@ jobs:
         run: docker build --tag plammih-validation:${{ github.sha }} .
 
   build:
-    name: Build and publish immutable image in build project
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    name: Build and publish immutable image in isolated build project
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: validate
     runs-on: ubuntu-latest
     permissions:
@@ -78,7 +85,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Require build-project configuration
+      - name: Require build-project configuration and inventory match
         shell: bash
         run: |
           set -euo pipefail
@@ -88,6 +95,23 @@ jobs:
               exit 1
             fi
           done
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const inventory = JSON.parse(fs.readFileSync('infra/gcp/project-inventory.json', 'utf8'));
+          const build = inventory.projects.find(p => p.role === 'shared-build-and-organizational-replica');
+          if (!build || process.env.GCP_BUILD_PROJECT_ID !== build.projectId ||
+              process.env.GCP_BUILD_REGION !== build.region) {
+            throw new Error('Build project/region does not exactly match infra/gcp/project-inventory.json');
+          }
+          const expected = `${build.artifactRegistry.location}-docker.pkg.dev/${build.projectId}/${build.artifactRegistry.repository}/${build.artifactRegistry.image}`;
+          if (process.env.GCP_ARTIFACT_IMAGE !== expected) {
+            throw new Error(`GCP_ARTIFACT_IMAGE must exactly match inventory: ${expected}`);
+          }
+          NODE
+          case "$GCP_BUILD_WIF_PROVIDER" in projects/*/locations/global/workloadIdentityPools/*/providers/*) ;; *)
+            echo "::error::Build WIF provider must be a fully qualified resource name."
+            exit 1 ;;
+          esac
 
       - name: Authenticate to build project using GitHub OIDC
         uses: google-github-actions/auth@v2
@@ -99,7 +123,7 @@ jobs:
       - name: Set up Google Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Build and publish image with Cloud Build
+      - name: Build and publish immutable image in build project
         id: publish
         shell: bash
         run: |
@@ -126,14 +150,18 @@ jobs:
 
   production-release:
     name: Approved production GKE release
-    if: github.event_name == 'workflow_dispatch' && inputs.release_production
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_production
     needs: build
     runs-on: ubuntu-latest
-    environment: production
+    environment:
+      name: production
+      url: https://dunesub.de/healthz
     permissions:
       contents: read
       id-token: write
     env:
+      GCP_BUILD_PROJECT_ID: ${{ vars.GCP_BUILD_PROJECT_ID }}
+      GCP_BUILD_SERVICE_ACCOUNT: ${{ vars.GCP_BUILD_SERVICE_ACCOUNT }}
       GCP_PROD_PROJECT_ID: ${{ vars.GCP_PROD_PROJECT_ID }}
       GCP_PROD_WIF_PROVIDER: ${{ vars.GCP_PROD_WIF_PROVIDER }}
       GCP_PROD_SERVICE_ACCOUNT: ${{ vars.GCP_PROD_SERVICE_ACCOUNT }}
@@ -144,11 +172,14 @@ jobs:
       GKE_CONTAINER: ${{ vars.GKE_CONTAINER }}
       PROD_HEALTH_URL: ${{ vars.PROD_HEALTH_URL }}
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
       - name: Require production configuration
         shell: bash
         run: |
           set -euo pipefail
-          for name in GCP_PROD_PROJECT_ID GCP_PROD_WIF_PROVIDER GCP_PROD_SERVICE_ACCOUNT GCP_PROD_REGION GKE_CLUSTER GKE_NAMESPACE GKE_DEPLOYMENT GKE_CONTAINER PROD_HEALTH_URL; do
+          for name in GCP_BUILD_PROJECT_ID GCP_BUILD_SERVICE_ACCOUNT GCP_PROD_PROJECT_ID GCP_PROD_WIF_PROVIDER GCP_PROD_SERVICE_ACCOUNT GCP_PROD_REGION GKE_CLUSTER GKE_NAMESPACE GKE_DEPLOYMENT GKE_CONTAINER PROD_HEALTH_URL; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Missing GitHub Actions variable: ${name}"
               exit 1
@@ -158,6 +189,17 @@ jobs:
             echo "::error::Missing immutable image digest from build job."
             exit 1
           fi
+          if [[ "${GCP_BUILD_SERVICE_ACCOUNT}" == "${GCP_PROD_SERVICE_ACCOUNT}" ]]; then
+            echo "::error::Build and production identities must be distinct."
+            exit 1
+          fi
+          if [[ "${GCP_PROD_WIF_PROVIDER}" != projects/*/locations/global/workloadIdentityPools/*/providers/* ]]; then
+            echo "::error::Production WIF provider must be a fully qualified resource name."
+            exit 1
+          fi
+
+      - name: Enforce organization and production enclave release gate
+        run: node scripts/assert-gcp-release-eligibility.mjs
 
       - name: Authenticate to production project using GitHub OIDC
         uses: google-github-actions/auth@v2
