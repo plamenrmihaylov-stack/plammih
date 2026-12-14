@@ -23,11 +23,26 @@ async function unusedPort() {
   return port;
 }
 
+async function waitForServer(server, url) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) throw new Error("server exited early (code " + server.exitCode + ")");
+    try {
+      const response = await fetch(url);
+      await response.arrayBuffer();
+      return;
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }
+  throw new Error("server did not become ready");
+}
+
 before(async () => {
   const port = await unusedPort();
   baseUrl = "http://127.0.0.1:" + port;
   child = spawn(process.execPath, [fileURLToPath(new URL("../server.mjs", import.meta.url))], {
-    env: { ...process.env, PORT: String(port), GITHUB_WEBHOOK_SECRET: webhookSecret },
+    env: { ...process.env, PORT: String(port), GITHUB_WEBHOOK_SECRET: webhookSecret, GITHUB_WEBHOOK_ENABLED: "true" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout.setEncoding("utf8");
@@ -35,18 +50,7 @@ before(async () => {
   child.stdout.on("data", chunk => { output += chunk; });
   child.stderr.on("data", chunk => { output += chunk; });
 
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error("server exited early (code " + child.exitCode + "): " + output);
-    try {
-      const response = await fetch(baseUrl);
-      await response.arrayBuffer();
-      return;
-    } catch {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-  }
-  throw new Error("server did not become ready: " + output);
+  await waitForServer(child, baseUrl);
 });
 
 after(() => {
@@ -62,6 +66,35 @@ function signedWebhookHeaders(body) {
     "x-hub-signature-256": "sha256=" + signature,
   };
 }
+
+test("GitHub webhook API remains disabled without the explicit enable flag", async () => {
+  const port = await unusedPort();
+  const serverUrl = "http://127.0.0.1:" + port;
+  const env = { ...process.env, PORT: String(port), GITHUB_WEBHOOK_SECRET: webhookSecret };
+  delete env.GITHUB_WEBHOOK_ENABLED;
+  const disabledServer = spawn(process.execPath, [fileURLToPath(new URL("../server.mjs", import.meta.url))], {
+    env,
+    stdio: "ignore",
+  });
+
+  try {
+    await waitForServer(disabledServer, serverUrl);
+    const body = "{}";
+    const response = await fetch(serverUrl + "/webhooks/github", {
+      method: "POST",
+      headers: signedWebhookHeaders(body),
+      body,
+    });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "not_found" });
+  } finally {
+    if (disabledServer.exitCode === null) {
+      const exited = new Promise(resolve => disabledServer.once("exit", resolve));
+      disabledServer.kill("SIGTERM");
+      await exited;
+    }
+  }
+});
 
 async function waitForOutput(text) {
   const deadline = Date.now() + 1000;
