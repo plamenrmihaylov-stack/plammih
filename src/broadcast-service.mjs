@@ -2,6 +2,12 @@ const encoder = new TextEncoder();
 const MAX_BODY_BYTES = 64 * 1024;
 const TOKEN_HEX_LENGTH = 64;
 
+// The broadcast plane is disabled unless an operator explicitly sets this
+// switch to the literal string "false". Missing or malformed values fail closed.
+export function isBroadcastKillSwitchActive(env) {
+  return env?.DUNESUB_BROADCAST_KILLSWITCH !== "false";
+}
+
 function response(body, status, extraHeaders = {}) {
   return new Response(body, {
     status,
@@ -31,7 +37,7 @@ export function constantTimeEqual(left, right) {
 }
 
 export async function handleBroadcast(request, env) {
-  if (env?.BROADCAST_ENABLED !== "true") {
+  if (isBroadcastKillSwitchActive(env) || env?.BROADCAST_ENABLED !== "true") {
     return response(JSON.stringify({ error: "broadcast_unavailable" }), 503);
   }
 
@@ -41,7 +47,7 @@ export async function handleBroadcast(request, env) {
   }
 
   const authorization = request.headers.get("Authorization") ?? "";
-  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+  const match = /^Bearer ([^\\s]+)$/i.exec(authorization);
   if (!match || !constantTimeEqual(match[1], expectedToken)) {
     return response(JSON.stringify({ error: "unauthorized" }), 401, {
       "WWW-Authenticate": "Bearer",
@@ -98,6 +104,7 @@ export async function handleBroadcast(request, env) {
 }
 
 function consumerConfiguration(env) {
+  if (isBroadcastKillSwitchActive(env)) return null;
   if (env?.BROADCAST_CONSUMER_ENABLED !== "true") return null;
   if (typeof env?.BROADCAST_SINK_TOKEN !== "string" || env.BROADCAST_SINK_TOKEN.length < 32) {
     return null;
@@ -121,7 +128,7 @@ export async function handleBroadcastQueue(batch, env) {
   const config = consumerConfiguration(env);
   if (!config) {
     // Throwing causes Cloudflare Queues to retry; no message is acknowledged
-    // while the consumer is disabled or incompletely configured.
+    // while the consumer is disabled, killed, or incompletely configured.
     throw new Error("Broadcast consumer disabled or sink configuration invalid");
   }
 
