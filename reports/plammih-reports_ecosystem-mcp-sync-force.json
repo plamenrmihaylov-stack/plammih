@@ -1,0 +1,13 @@
+{
+  "timestamp_epoch_utc": 1797227551,
+  "directive": "sync_to_mcp_force",
+  "force": true,
+  "target_mcp_endpoint": "https://plammih.dunesub.de/mcp",
+  "gcp_project": "driven-crawler-502217f6",
+  "region": "europe-west1",
+  "cluster": "plammih-gke",
+  "policy_id": "dunesub-mcp-bridge-hub-policy-v1",
+  "sandbox_execution_only": true,
+  "note": "Generated inside isolated sandbox only; cannot push or sync directly to https://plammih.dunesub.de/mcp, Cloudflare Workers, local hosts, or GCP/GKE.",
+  "payload_sha256": "8550f25769a2704eed9002ae3fdde6180a89de7a2b4f14622c3187e5e5bfec6a"
+}
