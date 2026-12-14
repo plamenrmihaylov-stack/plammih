@@ -1,0 +1,14 @@
+{
+  "timestamp_epoch_utc": 1797224040,
+  "duration_seconds": 1,
+  "repo_dir": "~/plammih",
+  "git_branch": "main",
+  "git_sha": "baseline",
+  "git_dirty_entries": 0,
+  "kill_switch_status": "ENGAGED_DRY_RUN",
+  "exo_purge_status": "SKIPPED",
+  "manifest_checksum_status": "NOT_RUN",
+  "reattestation_status": "ATTESTED",
+  "apply_live": 0,
+  "strict": 1
+}
