@@ -113,6 +113,7 @@ test("broadcast is disabled by default and health remains independent", async ()
 test("broadcast requires bearer authentication when enabled", async () => {
   const sent = [];
   const env = {
+    DUNESUB_BROADCAST_KILLSWITCH: "false",
     BROADCAST_ENABLED: "true",
     BROADCAST_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     BROADCAST_QUEUE: { async send(message) { sent.push(message); } },
@@ -189,6 +190,7 @@ test("queue consumer delivers to HTTPS sink and acknowledges successful delivery
   try {
     const batch = { messages: [{ body: { type: "test" }, ack() { acked = true; }, retry() { assert.fail("unexpected retry"); } }] };
     await handleBroadcastQueue(batch, {
+      DUNESUB_BROADCAST_KILLSWITCH: "false",
       BROADCAST_CONSUMER_ENABLED: "true",
       BROADCAST_SINK_URL: "https://sink.example/events",
       BROADCAST_SINK_TOKEN: TEST_TOKEN,
@@ -204,8 +206,45 @@ test("queue consumer delivers to HTTPS sink and acknowledges successful delivery
 test("queue consumer rejects non-HTTPS sink URLs", async () => {
   const batch = { messages: [{ body: { type: "test" }, ack() {}, retry() {} }] };
   await assert.rejects(() => handleBroadcastQueue(batch, {
+    DUNESUB_BROADCAST_KILLSWITCH: "false",
     BROADCAST_CONSUMER_ENABLED: "true",
     BROADCAST_SINK_URL: "http://sink.example/events",
     BROADCAST_SINK_TOKEN: TEST_TOKEN,
   }));
+});
+
+
+test("global broadcast kill switch overrides enabled API configuration", async () => {
+  const sent = [];
+  const env = {
+    DUNESUB_BROADCAST_KILLSWITCH: "true",
+    BROADCAST_ENABLED: "true",
+    BROADCAST_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    BROADCAST_QUEUE: { async send(message) { sent.push(message); } },
+  };
+  const response = await worker.fetch(
+    new Request("https://portfolio.example/api/broadcast", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      },
+      body: JSON.stringify({ type: "release", message: "blocked" }),
+    }),
+    env,
+  );
+  assert.equal(response.status, 503);
+  assert.equal(sent.length, 0);
+});
+
+test("global broadcast kill switch prevents queue acknowledgement", async () => {
+  let acked = false;
+  const batch = { messages: [{ body: { type: "test" }, ack() { acked = true; }, retry() {} }] };
+  await assert.rejects(() => handleBroadcastQueue(batch, {
+    DUNESUB_BROADCAST_KILLSWITCH: "true",
+    BROADCAST_CONSUMER_ENABLED: "true",
+    BROADCAST_SINK_URL: "https://sink.example/events",
+    BROADCAST_SINK_TOKEN: TEST_TOKEN,
+  }));
+  assert.equal(acked, false);
 });
