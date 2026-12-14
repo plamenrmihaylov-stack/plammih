@@ -43,6 +43,13 @@
       "deploymentAllowed": false,
       "mayBeAliasOf": null,
       "notes": "Do not normalize to, merge with, or substitute for driven-crawler-502217f6. Verify existence and organization ancestry using Cloud Resource Manager before adding as an approved project."
+    },
+    {
+      "projectId": "driven-crawler-502217-f-6",
+      "status": "unverified_candidate",
+      "deploymentAllowed": false,
+      "mayBeAliasOf": null,
+      "notes": "User-supplied candidate. The parent organization/account claim is not verified. Do not normalize to, merge with, or substitute for driven-crawler-502217-f6 or driven-crawler-502217f6. Verify exact project existence, immutable project number, and organization ancestry using Cloud Resource Manager before approval."
     }
   ],
   "governance": {

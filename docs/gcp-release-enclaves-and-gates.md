@@ -9,6 +9,7 @@ This repository uses `infra/gcp/project-inventory.json` as the sole source of tr
 | Build | `driven-crawler-502217f6` | `europe-west1` | GitHub OIDC, Cloud Build, immutable Artifact Registry image |
 | Production | `dune-sub-core-prod` | `europe-west3` | Protected GKE release to `dune-sub-vpc-cluster` |
 | Unverified candidate | `driven-crawler-502217-f6` | Unknown | Deny all deployment and IAM trust until separately verified |
+| Unverified candidate | `driven-crawler-502217-f-6` | Unknown | Deny all deployment and IAM trust; exact project and owner unverified |
 
 The build and production identities must be different service accounts, with separate Workload Identity Federation providers or separately scoped provider bindings. Do not create or upload service-account keys. The production identity receives only the permissions needed to obtain credentials for the named production cluster and update the named deployment; it must not build or publish images. The build identity must not have production GKE deployment permissions. Grant Artifact Registry Reader to the production image-pull identity only, at repository scope where supported.
 

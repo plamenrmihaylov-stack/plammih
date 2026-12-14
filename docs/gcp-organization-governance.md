@@ -11,8 +11,9 @@ The inventory currently records:
 | `driven-crawler-502217f6` | Shared build/image project and organizational replica | `europe-west1` | `plammih-gke` | Documented; live verification required |
 | `dune-sub-core-prod` | Primary production | `europe-west3` | `dune-sub-vpc-cluster` | Documented; live verification required |
 | `driven-crawler-502217-f6` | Unverified candidate only | Unknown | None | Blocked; not an alias |
+| `driven-crawler-502217-f-6` | Unverified candidate only | Unknown | None | Blocked; distinct ID and ownership unverified |
 
-The two similarly named `driven-crawler` IDs must be treated as distinct identifiers until Cloud Resource Manager proves otherwise. A project ID cannot be renamed after creation. If both projects exist, they remain separate inventory entries with separately verified project numbers, organization ancestry, billing, IAM and resource ownership.
+The similarly named `driven-crawler` IDs must be treated as distinct identifiers until Cloud Resource Manager proves otherwise. A project ID cannot be renamed after creation. If multiple projects exist, they remain separate inventory entries with separately verified project numbers, organization ancestry, billing, IAM and resource ownership.
 
 ## Mandatory verification before approval
 
