@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "purgeEXO",
+  "mode": "dry-run",
+  "default_action": "deny",
+  "actors": {
+    "self_healing_service": {
+      "inventory": true,
+      "classify": true,
+      "quarantine_allowlisted": true,
+      "purge_allowlisted_temporary": false,
+      "production_mutation": false,
+      "iam_mutation": false,
+      "killswitch_override": false
+    },
+    "global_daemon": {
+      "inventory": true,
+      "classify": true,
+      "quarantine_allowlisted": true,
+      "purge_allowlisted_temporary": false,
+      "production_mutation": false,
+      "iam_mutation": false,
+      "killswitch_override": false
+    }
+  },
+  "controls": {
+    "require_signed_manifest": true,
+    "require_sha256_evidence": true,
+    "require_quarantine_before_purge": true,
+    "require_immutable_audit": true,
+    "fail_closed_on_unknown_owner": true,
+    "fail_closed_on_unknown_environment": true,
+    "deny_symlinks_and_path_traversal": true,
+    "deny_production_and_persistent_data": true,
+    "kill_switch_required": true
+  },
+  "allowed_classes": [
+    "expired_build_temp",
+    "orphaned_preview_temp",
+    "stale_local_cache"
+  ],
+  "denied_classes": [
+    "production_workload",
+    "database",
+    "queue",
+    "object_storage",
+    "persistent_volume",
+    "iam_credential",
+    "certificate",
+    "dns_record",
+    "unknown"
+  ]
+}
