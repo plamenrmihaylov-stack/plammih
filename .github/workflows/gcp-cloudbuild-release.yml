@@ -1,0 +1,242 @@
+name: Google Cloud Build and gated GKE release
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "server.mjs"
+      - "public/**"
+      - "tests/**"
+      - "Dockerfile"
+      - "infra/gcp/**"
+      - "scripts/assert-gcp-release-eligibility.mjs"
+      - ".github/workflows/gcp-cloudbuild-release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server.mjs"
+      - "public/**"
+      - "tests/**"
+      - "Dockerfile"
+      - "infra/gcp/**"
+      - "scripts/assert-gcp-release-eligibility.mjs"
+      - ".github/workflows/gcp-cloudbuild-release.yml"
+  workflow_dispatch:
+    inputs:
+      release_production:
+        description: "Deploy the validated image to production (main only; protected production environment required)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcp-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate application and container
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Validate exact GCP project inventory
+        run: node scripts/validate-gcp-inventory.mjs
+
+      - name: Run application tests
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm test
+
+      - name: Build container locally
+        run: docker build --tag plammih-validation:${{ github.sha }} .
+
+  build:
+    name: Build and publish immutable image in isolated build project
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_uri: ${{ steps.publish.outputs.image_uri }}
+      image_digest: ${{ steps.publish.outputs.image_digest }}
+    env:
+      GCP_BUILD_PROJECT_ID: ${{ vars.GCP_BUILD_PROJECT_ID }}
+      GCP_BUILD_WIF_PROVIDER: ${{ vars.GCP_BUILD_WIF_PROVIDER }}
+      GCP_BUILD_SERVICE_ACCOUNT: ${{ vars.GCP_BUILD_SERVICE_ACCOUNT }}
+      GCP_BUILD_REGION: ${{ vars.GCP_BUILD_REGION }}
+      GCP_ARTIFACT_IMAGE: ${{ vars.GCP_ARTIFACT_IMAGE }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Require build-project configuration and inventory match
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GCP_BUILD_PROJECT_ID GCP_BUILD_WIF_PROVIDER GCP_BUILD_SERVICE_ACCOUNT GCP_BUILD_REGION GCP_ARTIFACT_IMAGE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions variable: ${name}"
+              exit 1
+            fi
+          done
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const inventory = JSON.parse(fs.readFileSync('infra/gcp/project-inventory.json', 'utf8'));
+          const build = inventory.projects.find(p => p.role === 'shared-build-and-organizational-replica');
+          if (!build || process.env.GCP_BUILD_PROJECT_ID !== build.projectId ||
+              process.env.GCP_BUILD_REGION !== build.region) {
+            throw new Error('Build project/region does not exactly match infra/gcp/project-inventory.json');
+          }
+          const expected = `${build.artifactRegistry.location}-docker.pkg.dev/${build.projectId}/${build.artifactRegistry.repository}/${build.artifactRegistry.image}`;
+          if (process.env.GCP_ARTIFACT_IMAGE !== expected) {
+            throw new Error(`GCP_ARTIFACT_IMAGE must exactly match inventory: ${expected}`);
+          }
+          NODE
+          case "$GCP_BUILD_WIF_PROVIDER" in projects/*/locations/global/workloadIdentityPools/*/providers/*) ;; *)
+            echo "::error::Build WIF provider must be a fully qualified resource name."
+            exit 1 ;;
+          esac
+
+      - name: Authenticate to build project using GitHub OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_BUILD_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_BUILD_SERVICE_ACCOUNT }}
+          project_id: ${{ env.GCP_BUILD_PROJECT_ID }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and publish immutable image in build project
+        id: publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE_URI="${GCP_ARTIFACT_IMAGE}:${GITHUB_SHA}"
+          gcloud builds submit . \
+            --project="${GCP_BUILD_PROJECT_ID}" \
+            --region="${GCP_BUILD_REGION}" \
+            --tag="${IMAGE_URI}"
+          DIGEST="$(gcloud artifacts docker images describe "${IMAGE_URI}" \
+            --project="${GCP_BUILD_PROJECT_ID}" \
+            --format='value(image_summary.digest)')"
+          if [[ ! "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Artifact Registry did not return a valid immutable SHA-256 digest."
+            exit 1
+          fi
+          echo "image_uri=${GCP_ARTIFACT_IMAGE}" >> "${GITHUB_OUTPUT}"
+          echo "image_digest=${DIGEST}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "### Published immutable image"
+            echo "- Tag: ${IMAGE_URI}"
+            echo "- Digest: ${DIGEST}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  production-release:
+    name: Approved production GKE release
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_production
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://dunesub.de/healthz
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_BUILD_PROJECT_ID: ${{ vars.GCP_BUILD_PROJECT_ID }}
+      GCP_BUILD_SERVICE_ACCOUNT: ${{ vars.GCP_BUILD_SERVICE_ACCOUNT }}
+      GCP_PROD_PROJECT_ID: ${{ vars.GCP_PROD_PROJECT_ID }}
+      GCP_PROD_WIF_PROVIDER: ${{ vars.GCP_PROD_WIF_PROVIDER }}
+      GCP_PROD_SERVICE_ACCOUNT: ${{ vars.GCP_PROD_SERVICE_ACCOUNT }}
+      GCP_PROD_REGION: ${{ vars.GCP_PROD_REGION }}
+      GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
+      GKE_NAMESPACE: ${{ vars.GKE_NAMESPACE }}
+      GKE_DEPLOYMENT: ${{ vars.GKE_DEPLOYMENT }}
+      GKE_CONTAINER: ${{ vars.GKE_CONTAINER }}
+      PROD_HEALTH_URL: ${{ vars.PROD_HEALTH_URL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Require production configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GCP_BUILD_PROJECT_ID GCP_BUILD_SERVICE_ACCOUNT GCP_PROD_PROJECT_ID GCP_PROD_WIF_PROVIDER GCP_PROD_SERVICE_ACCOUNT GCP_PROD_REGION GKE_CLUSTER GKE_NAMESPACE GKE_DEPLOYMENT GKE_CONTAINER PROD_HEALTH_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions variable: ${name}"
+              exit 1
+            fi
+          done
+          if [[ "${{ needs.build.outputs.image_digest }}" != sha256:* ]]; then
+            echo "::error::Missing immutable image digest from build job."
+            exit 1
+          fi
+          if [[ "${GCP_BUILD_SERVICE_ACCOUNT}" == "${GCP_PROD_SERVICE_ACCOUNT}" ]]; then
+            echo "::error::Build and production identities must be distinct."
+            exit 1
+          fi
+          if [[ "${GCP_PROD_WIF_PROVIDER}" != projects/*/locations/global/workloadIdentityPools/*/providers/* ]]; then
+            echo "::error::Production WIF provider must be a fully qualified resource name."
+            exit 1
+          fi
+
+      - name: Enforce organization and production enclave release gate
+        run: node scripts/assert-gcp-release-eligibility.mjs
+
+      - name: Authenticate to production project using GitHub OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_PROD_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_PROD_SERVICE_ACCOUNT }}
+          project_id: ${{ env.GCP_PROD_PROJECT_ID }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure production GKE credentials
+        run: |
+          gcloud container clusters get-credentials "${GKE_CLUSTER}" \
+            --region="${GCP_PROD_REGION}" \
+            --project="${GCP_PROD_PROJECT_ID}"
+
+      - name: Deploy exact image digest and verify rollout
+        id: deploy
+        shell: bash
+        env:
+          IMAGE_URI: ${{ needs.build.outputs.image_uri }}
+          IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          kubectl -n "${GKE_NAMESPACE}" set image \
+            "deployment/${GKE_DEPLOYMENT}" \
+            "${GKE_CONTAINER}=${IMAGE_URI}@${IMAGE_DIGEST}"
+          kubectl -n "${GKE_NAMESPACE}" rollout status \
+            "deployment/${GKE_DEPLOYMENT}" --timeout=300s
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 "${PROD_HEALTH_URL}"
+          echo "Production rollout and health check passed for ${IMAGE_URI}@${IMAGE_DIGEST}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Roll back failed rollout
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          kubectl -n "${GKE_NAMESPACE}" rollout undo "deployment/${GKE_DEPLOYMENT}"
+          kubectl -n "${GKE_NAMESPACE}" rollout status "deployment/${GKE_DEPLOYMENT}" --timeout=300s
