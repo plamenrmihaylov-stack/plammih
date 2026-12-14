@@ -6,8 +6,9 @@ const html = await readFile(new URL("../public/index.html", import.meta.url), "u
 
 test("A1 Platform Operations portfolio has interview-specific metadata", () => {
   assert.match(html, /A1 TELECOM BULGARIA/);
-  assert.match(html, /Platform Operations Engineer Portfolio/);
-  assert.match(html, /Platform Operations Engineer/);
+  assert.match(html, /Platform Operations Architect & Performance Engineer/);
+  assert.match(html, /Platform Operations Architect and Performance Engineer/);
+  assert.match(html, /PLATFORM OPERATIONS ARCHITECT/);
 });
 
 test("primary navigation targets exist in the document", () => {
@@ -17,7 +18,7 @@ test("primary navigation targets exist in the document", () => {
 });
 
 test("operational capabilities and evidence boundaries are explicit", () => {
-  for (const term of ["Linux", "networking", "Kubernetes", "CI/CD", "incident response", "LoadRunner Enterprise", "Evidence boundary"]) {
+  for (const term of ["Linux", "networking", "Kubernetes", "CI/CD", "incident response", "LoadRunner Enterprise", "Evidence boundary", "loopback benchmark", "production SLO"]) {
     assert.ok(html.toLowerCase().includes(term.toLowerCase()), `missing portfolio topic: ${term}`);
   }
   assert.match(html, /not claims of independently audited telecom production service levels/);

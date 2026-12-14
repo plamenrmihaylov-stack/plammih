@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "policyId": "example-release-change",
+  "version": "1.0.0",
+  "requirementRef": "EXAMPLE-1",
+  "owner": "Platform Operations",
+  "status": "draft",
+  "summary": "Example format only; replace with a requirement approved by the business owner.",
+  "rules": [
+    {
+      "ruleId": "review-production-change",
+      "requirementRef": "EXAMPLE-1",
+      "description": "Example rule record; no deployment behavior is implemented by this file.",
+      "decision": "require_approval"
+    }
+  ]
+}

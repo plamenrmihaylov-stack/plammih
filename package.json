@@ -6,10 +6,13 @@
   "scripts": {
     "build": "wrangler deploy --dry-run",
     "test": "node --test tests/*.test.mjs",
+    "benchmark:http": "node scripts/benchmark-http.mjs",
+    "validate:business-policy": "node scripts/validate-business-policy.mjs config/business-policy.example.json",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "ajv": "^8.20.0",
     "wrangler": "^4.0.0"
   }
 }

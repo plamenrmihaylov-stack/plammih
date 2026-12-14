@@ -49,8 +49,13 @@ Deploy primary production first, verify application health and the Cloudflare or
 
 ## Validation
 
-Run the application tests with:
+Run application and policy-schema tests, validate the example policy, and run the local-only HTTP performance guardrail with:
 
 ```bash
-node --test tests/server.test.mjs
+npm ci
+npm test
+npm run validate:business-policy
+npm run benchmark:http
 ```
+
+See [the platform performance benchmark notes](docs/platform-performance-benchmark.md) for workload limits and evidence boundaries. Policy schema validation enforces structure only; policy-specific decisions require approved requirements.

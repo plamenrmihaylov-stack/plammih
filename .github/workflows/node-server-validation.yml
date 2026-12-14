@@ -5,7 +5,14 @@ on:
     branches: [main]
     paths:
       - "server.mjs"
+      - "public/**"
       - "tests/**"
+      - "scripts/benchmark-http.mjs"
+      - "scripts/validate-business-policy.mjs"
+      - "config/**"
+      - "package.json"
+      - "package-lock.json"
+      - "docs/platform-performance-benchmark.md"
       - "Dockerfile"
       - ".github/workflows/node-server-validation.yml"
   workflow_dispatch:
@@ -13,7 +20,14 @@ on:
     branches: [main]
     paths:
       - "server.mjs"
+      - "public/**"
       - "tests/**"
+      - "scripts/benchmark-http.mjs"
+      - "scripts/validate-business-policy.mjs"
+      - "config/**"
+      - "package.json"
+      - "package-lock.json"
+      - "docs/platform-performance-benchmark.md"
       - "Dockerfile"
       - ".github/workflows/node-server-validation.yml"
 
@@ -35,5 +49,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Run server integration tests
-        run: node --test tests/server.test.mjs
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run application and policy tests
+        run: npm test
+      - name: Validate business policy example
+        run: npm run validate:business-policy
+      - name: Run local HTTP performance guardrail
+        run: npm run benchmark:http
