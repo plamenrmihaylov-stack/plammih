@@ -21,12 +21,6 @@ The Cloudflare Worker in `wrangler.toml` is a separate deployment target and is 
 
 The HTTP server is implemented in `server.mjs`. It listens on `0.0.0.0` and uses `PORT` (default `3000`). Application responses set defensive headers including `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, a restrictive `Content-Security-Policy`, and explicit cache controls. The application does not intentionally advertise a server banner; a `Server` header observed at the public edge may be added by Cloudflare or the GKE load-balancing path.
 
-## External webhooks
-
-The Cloudflare Worker accepts HTTPS JSON webhooks at `/api/webhooks/github`, `/api/webhooks/gcp`, and `/api/webhooks/cloudflare`. GitHub requests are verified using `X-Hub-Signature-256` and `GITHUB_WEBHOOK_SECRET` (at least 32 characters); GCP and Cloudflare adapters use provider-specific 64-character hexadecimal bearer tokens (`GCP_WEBHOOK_TOKEN` and `CLOUDFLARE_WEBHOOK_TOKEN`) and an `X-Webhook-Event` header. Payloads are limited to 64 KiB and queued with provider, event, delivery ID, receipt time, and payload metadata.
-
-Webhook ingress is disabled unless `EXTERNAL_WEBHOOKS_ENABLED=true` and the global `DUNESUB_BROADCAST_KILLSWITCH` is explicitly set to `false`. Queue delivery uses the existing `BROADCAST_SINK_URL` and `BROADCAST_SINK_TOKEN`; the sink must be HTTPS, redirects are rejected, and the same kill switch keeps egress closed by default. Configure secrets through the Cloudflare dashboard or `wrangler secret put`; never commit tokens. Provider subscriptions, queue-consumer bindings, and sink credentials must be provisioned separately before live delivery.
-
 ## Google Kubernetes Engine targets
 
 The deployment topology has two distinct GKE targets:

@@ -1,4 +1,4 @@
-import { handleBroadcast, handleBroadcastQueue, handleWebhook } from "./broadcast-service.mjs";
+import { handleBroadcast, handleBroadcastQueue } from "./broadcast-service.mjs";
 
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -28,11 +28,6 @@ export default {
 
     if (url.pathname === "/api/broadcast") {
       return handleBroadcast(request, env);
-    }
-
-    const webhookMatch = /^\/api\/webhooks\/(github|gcp|cloudflare)$/.exec(url.pathname);
-    if (webhookMatch) {
-      return handleWebhook(request, env, webhookMatch[1]);
     }
 
     if (url.pathname === "/healthz") {
