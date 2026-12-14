@@ -1,6 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { createServer } from "node:net";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,8 @@ import { fileURLToPath } from "node:url";
 let child;
 let baseUrl;
 let output = "";
+const webhookSecret = "test-github-webhook-secret-123456";
+const deliveryId = "123e4567-e89b-12d3-a456-426614174000";
 
 async function unusedPort() {
   const probe = createServer();
@@ -24,7 +27,7 @@ before(async () => {
   const port = await unusedPort();
   baseUrl = "http://127.0.0.1:" + port;
   child = spawn(process.execPath, [fileURLToPath(new URL("../server.mjs", import.meta.url))], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), GITHUB_WEBHOOK_SECRET: webhookSecret },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout.setEncoding("utf8");
@@ -50,6 +53,23 @@ after(() => {
   if (child && child.exitCode === null) child.kill("SIGTERM");
 });
 
+function signedWebhookHeaders(body) {
+  const signature = createHmac("sha256", webhookSecret).update(body).digest("hex");
+  return {
+    "content-type": "application/json",
+    "x-github-delivery": deliveryId,
+    "x-github-event": "push",
+    "x-hub-signature-256": "sha256=" + signature,
+  };
+}
+
+async function waitForOutput(text) {
+  const deadline = Date.now() + 1000;
+  while (!output.includes(text) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
 test("health endpoint remains available with defensive headers", async () => {
   const response = await fetch(baseUrl + "/healthz");
   assert.equal(response.status, 200);
@@ -67,6 +87,57 @@ test("health endpoint remains available with defensive headers", async () => {
   const unsupported = await fetch(baseUrl + "/healthz", { method: "POST" });
   assert.equal(unsupported.status, 405);
   assert.equal(unsupported.headers.get("allow"), "GET, HEAD");
+});
+
+test("GitHub webhook accepts a signed delivery without logging its payload", async () => {
+  const payload = JSON.stringify({ secret: "do-not-log-this-payload" });
+  const response = await fetch(baseUrl + "/webhooks/github", {
+    method: "POST",
+    headers: signedWebhookHeaders(payload),
+    body: payload,
+  });
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { accepted: true });
+  await waitForOutput(deliveryId);
+  assert.doesNotMatch(output, /do-not-log-this-payload/);
+  assert.match(output, new RegExp(deliveryId));
+  assert.match(output, /"event":"push"/);
+});
+
+test("GitHub webhook rejects invalid signatures and oversized payloads", async () => {
+  const body = JSON.stringify({ ref: "refs/heads/main" });
+  const badSignature = signedWebhookHeaders(body);
+  badSignature["x-hub-signature-256"] = "sha256=" + "0".repeat(64);
+  const unauthorized = await fetch(baseUrl + "/webhooks/github", {
+    method: "POST",
+    headers: badSignature,
+    body,
+  });
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual(await unauthorized.json(), { error: "invalid_signature" });
+
+  const oversized = await fetch(baseUrl + "/webhooks/github", {
+    method: "POST",
+    headers: signedWebhookHeaders("x".repeat(64 * 1024 + 1)),
+    body: "x".repeat(64 * 1024 + 1),
+  });
+  assert.equal(oversized.status, 413);
+  assert.deepEqual(await oversized.json(), { error: "payload_too_large" });
+});
+
+test("GitHub webhook rejects malformed JSON and other methods", async () => {
+  const malformed = "{";
+  const invalidJson = await fetch(baseUrl + "/webhooks/github", {
+    method: "POST",
+    headers: signedWebhookHeaders(malformed),
+    body: malformed,
+  });
+  assert.equal(invalidJson.status, 400);
+  assert.deepEqual(await invalidJson.json(), { error: "invalid_json" });
+
+  const unsupported = await fetch(baseUrl + "/webhooks/github");
+  assert.equal(unsupported.status, 405);
+  assert.equal(unsupported.headers.get("allow"), "POST");
 });
 
 test("homepage serves the professional identity and structured data", async () => {
