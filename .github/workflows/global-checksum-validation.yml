@@ -27,5 +27,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Verify every tracked file
+      - name: Generate candidate inventory for review
+        run: python scripts/verify_global_checksums.py --generate-output /tmp/global_checksums.sha256
+      - name: Upload candidate inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-checksum-candidate
+          path: /tmp/global_checksums.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require committed global manifest
+        run: test -f global_checksums.sha256 || { echo "::error::Commit the reviewed global_checksums.sha256 candidate before verification."; exit 1; }
+      - name: Verify complete tracked-file inventory
         run: python scripts/verify_global_checksums.py
