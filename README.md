@@ -14,7 +14,7 @@ The Kubernetes Service exposes port 80 and forwards to container port 3000. Clou
 - `/robots.txt` publishes crawler directives and the sitemap location.
 - `/sitemap.xml` publishes the canonical homepage URL.
 - `/healthz` remains the Kubernetes health-check endpoint.
-- `POST /webhooks/github` accepts GitHub webhook deliveries only when `GITHUB_WEBHOOK_SECRET` is configured with at least 32 bytes. It verifies `X-Hub-Signature-256`, limits bodies to 64 KiB, and logs only the delivery ID and event type; payloads are not persisted, emailed, or forwarded.
+- `/webhooks/github` is disabled by default and returns 404, even when a secret is configured. Enablement requires `GITHUB_WEBHOOK_ENABLED=true` as well as `GITHUB_WEBHOOK_SECRET` with at least 32 bytes. When explicitly enabled, it verifies `X-Hub-Signature-256`, limits bodies to 64 KiB, and logs only the delivery ID and event type; payloads are not persisted, emailed, or forwarded.
 
 The Cloudflare Worker in `wrangler.toml` is a separate deployment target and is not assumed to serve the canonical website origin. See [the identity implementation notes](docs/identity-implementation.md).
 
@@ -22,7 +22,7 @@ The Cloudflare Worker in `wrangler.toml` is a separate deployment target and is 
 
 The HTTP server is implemented in `server.mjs`. It listens on `0.0.0.0` and uses `PORT` (default `3000`). Application responses set defensive headers including `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, a restrictive `Content-Security-Policy`, and explicit cache controls. The application does not intentionally advertise a server banner; a `Server` header observed at the public edge may be added by Cloudflare or the GKE load-balancing path.
 
-To enable the GitHub webhook endpoint in Kubernetes, provide the `github-secret` key in a Kubernetes Secret named `plammih-webhook`; do not commit the secret value. If it is absent, the endpoint responds with `503 webhook_not_configured`. Configure GitHub's webhook secret to the same value and subscribe only to the required event types. The receiver currently acknowledges valid deliveries but performs no event-specific actions or outbound notifications.
+The Kubernetes deployment sets `GITHUB_WEBHOOK_ENABLED=false`. The API remains unavailable until an explicit, separately reviewed activation changes that setting and the `github-secret` key is supplied in the `plammih-webhook` Secret. A secret alone cannot activate the endpoint. Do not commit the secret value. When enabled, configure GitHub's webhook secret to the same value and subscribe only to required event types. The receiver acknowledges valid deliveries but performs no event-specific actions or outbound notifications.
 
 ## Google Kubernetes Engine targets
 

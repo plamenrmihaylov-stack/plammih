@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 const port = Number.parseInt(process.env.PORT ?? '3000', 10);
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const githubWebhookPath = '/webhooks/github';
+const githubWebhookEnabled = process.env.GITHUB_WEBHOOK_ENABLED === 'true';
 const maxWebhookBytes = 64 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -106,6 +107,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
 
   if (url.pathname === githubWebhookPath) {
+    if (!githubWebhookEnabled) {
+      webhookResponse(res, 404, { error: 'not_found' });
+      return;
+    }
     if (method !== 'POST') {
       res.writeHead(405, { ...securityHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Allow: 'POST' });
       res.end(JSON.stringify({ error: 'method_not_allowed' }));
