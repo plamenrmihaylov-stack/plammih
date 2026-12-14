@@ -8,7 +8,7 @@ This review aligns the public portfolio to an interview for the Platform Operati
 
 Repository: `plamenrmihaylov-stack/plammih`
 
-Review base: `main` at `256e4732c5a0d645000eb82d611673144bfa30b7` (observed 2026-12-11).
+Review base: `main` at `ca21be2f23a2eb8ee0a31c52fd6120149f49a09b` (observed 2026-12-14).
 
 The `main` tree is the canonical integration baseline because it contains the merged portfolio/Worker implementation, public assets, CI workflows, tests, deployment configuration and integrity scripts. Do not merge historical branches wholesale into this review.
 
@@ -21,7 +21,7 @@ The `main` tree is the canonical integration baseline because it contains the me
 | `docs/agile-business-solutions-support-ledger` | `4b873a84c1bb4f516667a5202c70170c757d3b3b` | Documentation-focused partial tree; omits newer portfolio/Worker assets and release files. | Do not merge as a replacement tree; retain relevant ledger documentation only. |
 | `security/remediation-2026-12-09` | `c6c8477d04776dd5ab456d758cf98e047d47be61` | Security remediation branch with release and application files, but without the newer portfolio Worker assets. | Keep separate for its own review; do not silently combine or claim its controls are all deployed. |
 | `fix/workers-preview-config-2026-12-09` | `d22dc37025d43ceb37a9547ccb8ab92e349d8afc` | Preview configuration branch based on an earlier tree; lacks the current portfolio Worker source and tests. | Historical remediation branch; retain as reference, not integration base. |
-| `main` | `256e4732c5a0d645000eb82d611673144bfa30b7` | Broadest observed integrated tree, including `public/`, `src/`, Worker tests, deployment workflows and manifest scripts. | Canonical base for this interview portfolio review. |
+| `main` | `ca21be2f23a2eb8ee0a31c52fd6120149f49a09b` | Current integrated tree observed for this reconciliation. | Canonical base for this interview portfolio review. |
 
 PR #18 (`DuneSub portfolio, Redis performance narrative and broadcast Worker`) is observed as merged into `main` at merge commit `8f3208c833120e24006efd8d0d8299d9dd22d31a`. It must not be described as an open draft. The broadcast producer/consumer code and queue binding remain part of the current code/configuration; consumer processing is fail-closed until its explicit runtime configuration is complete.
 
@@ -36,9 +36,11 @@ These evidence classes are not interchangeable. A configured route is not proof 
 
 ## Manifest and validation boundaries
 
-`manifest_checksums.txt` remains the existing Node/GKE release-file checksum baseline. Do not rewrite or broaden it as a side effect of this portfolio presentation update. The dedicated `scripts/verify_manifest_checksums.py` verifies only the paths explicitly listed in that file. The support-ledger validator checks document structure and integrity caveats; it does not cryptographically verify abbreviated digests.
+`manifest_checksums.txt` is the authoritative SHA-256 baseline for the explicitly listed Node/GKE release files. The dedicated `scripts/verify_manifest_checksums.py` validates only those listed paths. It must not be broadened implicitly to absorb portfolio presentation assets, and its passing result must not be represented as cryptographic coverage of the entire repository.
 
-This review adds a separate portfolio checksum manifest for the changed public assets, the content regression test and this reconciliation document. CI must verify it against the exact checked-out bytes. Do not claim end-to-end manifest validation until the CI run is green and the reviewer has independently recomputed the hashes.
+**There is no separate portfolio checksum manifest in the current repository baseline.** This is intentional and consistent with `docs/portfolio-deployment.md`: portfolio-only files are reviewed through the pull-request diff and the portfolio CI tests/build checks, rather than silently added to the Node/GKE release manifest. Accordingly, no separate portfolio-manifest CI check is claimed or required by this review. If cryptographic asset coverage becomes a release requirement, introduce a separately named portfolio manifest and verifier in a dedicated reviewed change, with CI bound to the exact checked-out bytes.
+
+The support-ledger validator checks document structure and integrity caveats; it does not cryptographically verify abbreviated digests. The SHA-256 CI result for `manifest_checksums.txt` applies only to its nine declared entries. A green CI result is necessary evidence, not by itself proof of a live production end-to-end request path.
 
 ## Interview positioning
 
