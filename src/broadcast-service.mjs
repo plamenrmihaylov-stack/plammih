@@ -1,3 +1,12 @@
+import {
+  evaluateBroadcastEgress,
+  evaluateBroadcastIngress,
+  evaluateQueuedBroadcastEnvelope,
+  getBroadcastCryptoConfiguration,
+  serializeBroadcastEnvelope,
+  verifyBroadcastEnvelopeSignature,
+} from "./broadcast-policy.mjs";
+
 const encoder = new TextEncoder();
 const MAX_BODY_BYTES = 64 * 1024;
 const TOKEN_HEX_LENGTH = 64;
@@ -46,6 +55,11 @@ export async function handleBroadcast(request, env) {
     return response(JSON.stringify({ error: "broadcast_not_configured" }), 503);
   }
 
+  const cryptoConfig = getBroadcastCryptoConfiguration(env);
+  if (!cryptoConfig) {
+    return response(JSON.stringify({ error: "broadcast_policy_unavailable" }), 503);
+  }
+
   const authorization = request.headers.get("Authorization") ?? "";
   const match = /^Bearer ([^\s]+)$/i.exec(authorization);
   if (!match || !constantTimeEqual(match[1], expectedToken)) {
@@ -58,6 +72,10 @@ export async function handleBroadcast(request, env) {
     return response(JSON.stringify({ error: "method_not_allowed" }), 405, {
       Allow: "POST",
     });
+  }
+
+  if ((request.headers.get("Content-Type") ?? "").split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+    return response(JSON.stringify({ error: "unsupported_media_type" }), 415);
   }
 
   if (!env?.BROADCAST_QUEUE || typeof env.BROADCAST_QUEUE.send !== "function") {
@@ -80,25 +98,21 @@ export async function handleBroadcast(request, env) {
     return response(JSON.stringify({ error: "invalid_json" }), 400);
   }
 
-  if (
-    !payload ||
-    typeof payload !== "object" ||
-    Array.isArray(payload) ||
-    typeof payload.type !== "string" ||
-    payload.type.length < 1 ||
-    payload.type.length > 80 ||
-    typeof payload.message !== "string" ||
-    payload.message.length < 1 ||
-    payload.message.length > 5000
-  ) {
-    return response(JSON.stringify({ error: "invalid_payload" }), 400);
+  if (!evaluateBroadcastIngress(payload, request, cryptoConfig)) {
+    return response(JSON.stringify({ error: "broadcast_policy_denied" }), 400);
   }
 
-  await env.BROADCAST_QUEUE.send({
-    type: payload.type,
-    message: payload.message,
-    createdAt: new Date().toISOString(),
-  });
+  let validSignature;
+  try {
+    validSignature = await verifyBroadcastEnvelopeSignature(payload, cryptoConfig);
+  } catch {
+    return response(JSON.stringify({ error: "broadcast_crypto_unavailable" }), 503);
+  }
+  if (!validSignature) {
+    return response(JSON.stringify({ error: "invalid_signature" }), 401);
+  }
+
+  await env.BROADCAST_QUEUE.send(payload);
 
   return response(JSON.stringify({ accepted: true }), 202);
 }
@@ -106,22 +120,22 @@ export async function handleBroadcast(request, env) {
 function consumerConfiguration(env) {
   if (isBroadcastKillSwitchActive(env)) return null;
   if (env?.BROADCAST_CONSUMER_ENABLED !== "true") return null;
+  const cryptoConfig = getBroadcastCryptoConfiguration(env);
+  if (!cryptoConfig) return null;
   if (typeof env?.BROADCAST_SINK_TOKEN !== "string" || env.BROADCAST_SINK_TOKEN.length < 32) {
     return null;
   }
 
-  let sink;
-  try {
-    sink = new URL(env.BROADCAST_SINK_URL);
-  } catch {
+  if (!evaluateBroadcastEgress(env.BROADCAST_SINK_URL, env.BROADCAST_SINK_ORIGIN)) {
     return null;
   }
 
-  if (sink.protocol !== "https:" || !sink.hostname || sink.username || sink.password) {
-    return null;
-  }
-
-  return { sinkUrl: sink.toString(), sinkToken: env.BROADCAST_SINK_TOKEN };
+  return {
+    sinkUrl: env.BROADCAST_SINK_URL,
+    sinkOrigin: env.BROADCAST_SINK_ORIGIN,
+    sinkToken: env.BROADCAST_SINK_TOKEN,
+    cryptoConfig,
+  };
 }
 
 export async function handleBroadcastQueue(batch, env) {
@@ -134,13 +148,24 @@ export async function handleBroadcastQueue(batch, env) {
 
   for (const message of batch.messages) {
     try {
+      if (!evaluateQueuedBroadcastEnvelope(message.body, config.cryptoConfig)) {
+        message.retry();
+        continue;
+      }
+
+      if (!(await verifyBroadcastEnvelopeSignature(message.body, config.cryptoConfig))) {
+        message.retry();
+        continue;
+      }
+
       const result = await fetch(config.sinkUrl, {
         method: "POST",
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${config.sinkToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(message.body),
+        body: serializeBroadcastEnvelope(message.body),
       });
 
       if (result.ok) message.ack();

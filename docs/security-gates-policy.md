@@ -73,7 +73,25 @@ A production release is **GO** only when all are true:
 
 Any mismatch in project identity, region, cluster, namespace, Worker, route, commit, image digest, health endpoint, or owner is a **NO-GO** until reconciled.
 
-## 6. Intellectual property and ownership controls
+## 6. Broadcast ingress and egress cryptographic policy
+
+When the optional broadcast plane is enabled, `src/broadcast-policy.mjs` is the executable policy AST for both ingress and egress. The Worker fails closed unless the request is HTTPS `POST /api/broadcast` with JSON, no query string, the configured bearer credential, and a valid signed envelope. The AST binds the issuer, audience, sender signing-key ID, sink encryption-key ID, algorithm, timestamp window, expiry, envelope shape, and encoded field sizes.
+
+The envelope protocol is:
+
+- Encrypt the message with a fresh 256-bit AES-GCM key and 12-byte IV.
+- Wrap that content key for the sink with RSA-OAEP using SHA-256 and the default empty OAEP label. Set `algorithm` to `RSA-OAEP-256+A256GCM`.
+- Use the UTF-8 bytes of the following JSON, with keys in this order, as AES-GCM additional authenticated data: `version`, `policyId`, `issuer`, `audience`, `signingKeyId`, `encryptionKeyId`, `algorithm`, `issuedAt`, `expiresAt`, `nonce`.
+- Sign the UTF-8 bytes of `JSON.stringify` over the envelope fields in this order, excluding `signature`: `version`, `policyId`, `issuer`, `audience`, `signingKeyId`, `encryptionKeyId`, `algorithm`, `issuedAt`, `expiresAt`, `nonce`, `encryptedKey`, `iv`, `ciphertext`. Encode binary values as unpadded base64url. The signature algorithm is Ed25519.
+- Use a 16-byte nonce, current Unix `issuedAt` (±30 seconds), and `expiresAt` no more than 300 seconds after issuance. The sink must verify the Ed25519 signature, decrypt the wrapped key and AES-GCM ciphertext using the same additional authenticated data, and deduplicate the nonce. The queue is at-least-once; the Worker does not persist nonce history.
+
+The Worker verifies the signature on ingress and again before egress, then forwards the signed ciphertext without decrypting or changing its fields. Egress is permitted only to the configured HTTPS URL whose origin exactly matches `BROADCAST_SINK_ORIGIN`; userinfo, query strings, fragments, and redirects are denied. The bearer token to the sink is a separate transport credential, not a substitute for envelope verification.
+
+Required runtime settings are `BROADCAST_INGRESS_ISSUER`, `BROADCAST_INGRESS_KEY_ID`, `BROADCAST_INGRESS_PUBLIC_KEY` (base64url DER/SPKI Ed25519 public key), `BROADCAST_SINK_KEY_ID`, `BROADCAST_SINK_URL`, `BROADCAST_SINK_ORIGIN`, and `BROADCAST_SINK_TOKEN`, in addition to the existing broadcast enablement, bearer-token, and queue settings. The private signing key belongs only to the sender; the sink's RSA private key belongs only to the sink. Do not place either private key in Worker bindings. Key rotation must update the configured IDs and corresponding public key in a reviewed change.
+
+This code change does not enable broadcast, provision keys, configure the sink, or deploy a Worker. `BROADCAST_ENABLED` and the existing global kill switch remain authoritative; incomplete configuration remains fail-closed. The Wrangler configuration currently has no queue-consumer binding, so no egress runs until that separately reviewed runtime configuration is provisioned. The Worker authenticates the signed ciphertext but cannot independently prove that an external sender encrypted its contents correctly. Confidentiality depends on the sender following this protocol and the sink verifying the signature and successfully decrypting the envelope; it does not prove that the configured sink is operational or trustworthy.
+
+## 7. Intellectual property and ownership controls
 
 Technical repository administration is not proof of legal intellectual-property ownership.
 
@@ -84,7 +102,7 @@ Technical repository administration is not proof of legal intellectual-property 
 - Limit repository administration and release authority to named, authorized principals; review access periodically.
 - Resolve missing or conflicting chain-of-title evidence with legal review before commercial licensing, transfer, or exclusivity claims.
 
-## 7. Evidence and exceptions
+## 8. Evidence and exceptions
 
 For each release, retain:
 
@@ -98,7 +116,7 @@ For each release, retain:
 
 Exceptions must be time-bound, scoped to one change, approved by two independent principals, recorded with a reason and compensating controls, and reviewed after execution. No exception may authorize disclosure of secrets or bypass legal ownership requirements.
 
-## 8. Current enforcement gaps to close
+## 9. Current enforcement gaps to close
 
 The prior read-only audit observed unprotected branches and no repository rulesets in `plammih`; it also observed Cloudflare two-factor enforcement disabled and Worker query-string redaction disabled on the audited Workers. These are findings from that audit, not a claim about their current state.
 
