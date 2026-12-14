@@ -24,7 +24,7 @@ spec:
             - name: PORT
               value: "3000"
             - name: GITHUB_WEBHOOK_ENABLED
-              value: "false"
+              value: "true"
             - name: GITHUB_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:

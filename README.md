@@ -22,7 +22,7 @@ The Cloudflare Worker in `wrangler.toml` is a separate deployment target and is 
 
 The HTTP server is implemented in `server.mjs`. It listens on `0.0.0.0` and uses `PORT` (default `3000`). Application responses set defensive headers including `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, a restrictive `Content-Security-Policy`, and explicit cache controls. The application does not intentionally advertise a server banner; a `Server` header observed at the public edge may be added by Cloudflare or the GKE load-balancing path.
 
-The Kubernetes deployment sets `GITHUB_WEBHOOK_ENABLED=false`. The API remains unavailable until an explicit, separately reviewed activation changes that setting and the `github-secret` key is supplied in the `plammih-webhook` Secret. A secret alone cannot activate the endpoint. Do not commit the secret value. When enabled, configure GitHub's webhook secret to the same value and subscribe only to required event types. The receiver acknowledges valid deliveries but performs no event-specific actions or outbound notifications.
+The Kubernetes deployment sets `GITHUB_WEBHOOK_ENABLED=true`. The endpoint requires the `github-secret` key to be supplied in the `plammih-webhook` Secret. A secret alone does not enable the endpoint. Do not commit the secret value. Configure GitHub's webhook secret to the same value and subscribe only to required event types. The receiver acknowledges valid deliveries but performs no event-specific actions or outbound notifications.
 
 ## Google Kubernetes Engine targets
 
