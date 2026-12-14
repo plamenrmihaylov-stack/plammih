@@ -23,7 +23,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
       - name: Validate shell syntax
-        run: bash -n scripts/dunesub-release-preflight.sh
+        run: |
+          bash -n scripts/dunesub-release-preflight.sh
+          bash -n scripts/build-all.sh
+      - name: Enforce strict build-all guardrails (read-only)
+        env:
+          LOCAL_REPO_DIR: ${{ github.workspace }}
+          REPORT_DIR: ${{ runner.temp }}/plammih-reports
+          OUT_JSON: ${{ runner.temp }}/plammih-reports/ecosystem-build-all-latest.json
+          KILL_SWITCH: '1'
+          EXO_PURGE: '0'
+          REATTEST: '1'
+          APPLY_LIVE: '0'
+          STRICT: '1'
+        run: bash scripts/build-all.sh --kill-switch --dry-run --reattest
       - name: Run read-only release preflight
         run: bash scripts/dunesub-release-preflight.sh
