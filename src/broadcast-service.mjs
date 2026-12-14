@@ -47,7 +47,7 @@ export async function handleBroadcast(request, env) {
   }
 
   const authorization = request.headers.get("Authorization") ?? "";
-  const match = /^Bearer ([^\\s]+)$/i.exec(authorization);
+  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
   if (!match || !constantTimeEqual(match[1], expectedToken)) {
     return response(JSON.stringify({ error: "unauthorized" }), 401, {
       "WWW-Authenticate": "Bearer",
