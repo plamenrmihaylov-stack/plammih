@@ -54,3 +54,5 @@ Record evidence in `infra/gcp/project-inventory.json` using `organizationId`, `s
 ## Current release posture
 
 **Blocked by design.** PR #21's workflow is a deployment mechanism, not proof that external GCP prerequisites or GitHub protection settings exist. No GCP IAM, Organization Policy, GitHub environment, branch protection, DNS, Cloudflare or production GKE resource is changed by this repository-side implementation.
+
+`scripts/preflight-delivery-pipelines.sh` is a read-only inventory and checksum preflight. It may list pipeline YAML files, but it never invokes `gcloud` or submits builds. It does not enable deployment or replace the organization, project, IAM, and approval gates above.
